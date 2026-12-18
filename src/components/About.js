@@ -147,7 +147,7 @@ const featuredProjects = [
 
 // Data used by the "Full Profile" modal card
 const fullProfileHighlights = [
-  { label: "Current CGPA", value: "3.40" },
+  { label: "Current CGPA", value: "3.60" },
   { label: "Z-Score", value: "1.7792" },
   { label: "District Rank", value: "150" },
   { label: "O/L Results", value: "9 A's" },
@@ -402,7 +402,7 @@ function About() {
           <SectionHeader eyebrow="Background" title="Education" description="An academic foundation in information technology, backed by focused work across software, hardware, and digital experiences." />
           <div className="mb-12 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
-              { value: "3.40", label: "Current CGPA" },
+              { value: "3.60", label: "Current CGPA" },
               { value: "1.7792", label: "Z-Score" },
               { value: "150", label: "District Rank" },
               { value: "9 A's", label: "O/L Results" },
