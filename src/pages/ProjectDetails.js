@@ -34,7 +34,7 @@ import cover9 from '../assets/p9.jpeg';
 import cover10 from '../assets/p10.png';
 import cover11 from '../assets/p11.jpeg';
 import cover12 from '../assets/p12.jpeg';
-import cover13 from '../assets/p13.jpeg';
+import cover13 from '../assets/p13.png';
 
 /* =========================================================
    PROJECT DATA
