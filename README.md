@@ -68,8 +68,7 @@ npm run build
 The site is configured for GitHub Pages:
 
 ```bash
-npm run build
-npx gh-pages -d build
+npm run deploy
 ```
 
 The `homepage` value in `package.json` points to the live portfolio URL.

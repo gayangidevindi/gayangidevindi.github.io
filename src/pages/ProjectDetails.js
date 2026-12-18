@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import {
   Zap,
@@ -725,12 +726,340 @@ export const projectsData = [
    PROJECT DETAILS COMPONENT
 ========================================================= */
 
+const tabIcons = {
+  Overview: Layers,
+  'Key Features': CheckCircle2,
+  'My Contribution': Crown,
+  Technologies: Code2,
+  Architecture: Database,
+  Challenges: ShieldCheck,
+};
+
+const featureIcons = [Zap, CheckCircle2, ShieldCheck, Layers, Database, BrainCircuit];
+
+function groupTechnologies(stack = []) {
+  const groups = {
+    Frontend: [],
+    Backend: [],
+    Database: [],
+    AI: [],
+    Design: [],
+    Integrations: [],
+  };
+  const frontend = /react|vite|tailwind|flutter|dart|next\.js|expo|typescript|javascript|html|css|redux|navigation|hook form/i;
+  const backend = /nestjs|node\.js|express|php|rest|api|arduino|esp32/i;
+  const database = /firebase|firestore|mongo|mongoose|supabase|asyncstorage|securestore|pinecone/i;
+  const ai = /groq|ai|pollinations|forecast|zod/i;
+  const design = /figma|ui\/ux|prototype|wireframe/i;
+
+  stack.forEach((tech) => {
+    if (design.test(tech)) groups.Design.push(tech);
+    else if (ai.test(tech)) groups.AI.push(tech);
+    else if (database.test(tech)) groups.Database.push(tech);
+    else if (backend.test(tech)) groups.Backend.push(tech);
+    else if (frontend.test(tech)) groups.Frontend.push(tech);
+    else groups.Integrations.push(tech);
+  });
+
+  return Object.entries(groups).filter(([, items]) => items.length);
+}
+
+function TabBar({ tabs, activeTab, onChange }) {
+  return (
+    <nav aria-label="Project sections" className="overflow-x-auto border-b border-[#2a2a3a] bg-[#0a0a0f]/95 px-3 md:px-6">
+      <div className="flex min-w-max gap-1">
+        {tabs.map((tab) => {
+          const Icon = tabIcons[tab] || Layers;
+          const active = tab === activeTab;
+          return (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => onChange(tab)}
+              aria-current={active ? 'page' : undefined}
+              className={`relative flex items-center gap-2 px-3 py-3 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 md:px-4 ${
+                active ? 'text-white' : 'text-slate-500 hover:text-slate-300'
+              }`}
+            >
+              <Icon size={16} />
+              {tab}
+              {active && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-orange-500" />}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+function Pagination({ page, pageCount, onPageChange, label = 'Page' }) {
+  if (pageCount <= 1) return null;
+  return (
+    <div className="flex items-center gap-2" aria-label={`${label} pagination`}>
+      {Array.from({ length: pageCount }, (_, index) => (
+        <button
+          key={index}
+          type="button"
+          onClick={() => onPageChange(index)}
+          aria-label={`${label} ${index + 1}`}
+          aria-current={page === index ? 'page' : undefined}
+          className={`h-2.5 rounded-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 ${
+            page === index ? 'w-6 bg-orange-500' : 'w-2.5 bg-[#3a3a48] hover:bg-slate-500'
+          }`}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ModernProjectDetails({ project, projects, onClose, onSelectProject }) {
+  const modalRef = useRef(null);
+  const closeRef = useRef(null);
+  const [activeTab, setActiveTab] = useState('Overview');
+  const [page, setPage] = useState(0);
+  const [selectedContribution, setSelectedContribution] = useState(0);
+  const [selectedChallenge, setSelectedChallenge] = useState(0);
+
+  const tabs = useMemo(() => {
+    const available = ['Overview'];
+    if (project.keyFeatures?.length || project.fullProjectDetails?.length) available.push('Key Features');
+    if (project.contribution?.length) available.push('My Contribution');
+    if (project.stack?.length) available.push('Technologies');
+    if (project.id === 1) available.push('Architecture', 'Challenges');
+    return available;
+  }, [project]);
+
+  useEffect(() => {
+    setActiveTab('Overview');
+    setPage(0);
+    setSelectedContribution(0);
+    setSelectedChallenge(0);
+  }, [project.id]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [activeTab]);
+
+  useEffect(() => {
+    closeRef.current?.focus();
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Tab' || !modalRef.current) return;
+      const focusable = modalRef.current.querySelectorAll(
+        'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+      );
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  const projectIndex = projects.findIndex((item) => item.id === project.id);
+  const navigateProject = (offset) => {
+    const nextIndex = (projectIndex + offset + projects.length) % projects.length;
+    onSelectProject(projects[nextIndex]);
+  };
+
+  const features = useMemo(() => {
+    const combined = [];
+    [
+      ...(project.fullProjectDetails || []),
+      ...(project.keyFeatures || []),
+    ].forEach((item) => {
+      if (!combined.includes(item)) combined.push(item);
+    });
+    return combined;
+  }, [project]);
+
+  const featurePageSize = 6;
+  const featurePageCount = Math.ceil(features.length / featurePageSize);
+  const visibleFeatures = features.slice(page * featurePageSize, (page + 1) * featurePageSize);
+
+  const challenges = [
+    'Maintained consistency across purchaseOrders, products, adminProducts, payments, invoices, and notifications.',
+    'Implemented the two-stage supplier payment workflow: initial 50%, delivery unlock, final 50%, and completion.',
+    'Synchronized supplier inventory with Admin inventory and approval workflows.',
+    'Combined historical data, statistical rules, and Groq explanations for practical analytics.',
+    'Secured NestJS APIs with Firebase authentication tokens and protected role workflows.',
+    'Managed real-time Firestore workflows for notifications, pending products, and stock where applicable.',
+    'Integrated frontend, backend, Firestore, AI APIs, payments, PDF generation, and deployment environments.',
+  ];
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] flex h-[100dvh] items-center justify-center bg-black/85 p-2 backdrop-blur-md sm:p-4"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${project.title} project details`}
+        className="flex h-[94vh] w-full max-w-[96rem] flex-col overflow-hidden rounded-2xl border border-[#2a2a3a] bg-[#0a0a0f] shadow-2xl shadow-black/60"
+      >
+        <header className="flex items-center justify-between gap-4 border-b border-[#2a2a3a] bg-[#0d0d14]/95 px-4 py-3 md:px-6">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-white">{project.title}</p>
+            <p className="text-xs text-slate-500">{project.category} · {project.year || 'Year not specified'}</p>
+          </div>
+          <button ref={closeRef} type="button" onClick={onClose} className="flex h-10 w-10 flex-none items-center justify-center rounded-full border border-[#2a2a3a] text-slate-400 hover:border-orange-500/60 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500" aria-label="Close project details">
+            <X size={19} />
+          </button>
+        </header>
+
+        <TabBar tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
+
+        <main className="project-section-enter min-h-0 flex-1 overflow-y-auto" key={activeTab}>
+          {activeTab === 'Overview' && (
+            <div className="grid gap-4 p-4 md:grid-cols-[minmax(0,1.45fr)_minmax(18rem,.55fr)] md:p-6">
+              <section className="grid min-h-[21rem] content-between overflow-hidden rounded-2xl border border-[#2a2a3a] bg-[#16161f] p-4 md:p-6">
+                <div>
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-orange-400">Project showcase</p>
+                  <h1 className="max-w-4xl text-2xl font-bold leading-tight text-white md:text-4xl">{project.title}</h1>
+                  <p className="mt-4 max-w-4xl text-sm leading-7 text-slate-400 md:text-base">{project.overview || project.description}</p>
+                </div>
+                <div className="mt-6 flex flex-wrap gap-2">
+                  {project.liveDemo && <a href={project.liveDemo} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-300"><ExternalLink size={16} />Live Demo</a>}
+                  {project.prototype && <a href={project.prototype} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-[#2a2a3a] bg-[#0d0d14] px-4 py-2.5 text-sm font-semibold text-slate-300 hover:border-orange-500/60 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"><FaFigma />Prototype</a>}
+                  {project.github && <a href={project.github} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-[#2a2a3a] bg-[#0d0d14] px-4 py-2.5 text-sm font-semibold text-slate-300 hover:border-orange-500/60 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"><FaGithub />GitHub</a>}
+                </div>
+              </section>
+
+              {project.cover && (
+                <section className="flex min-h-[21rem] items-center justify-center rounded-2xl border border-[#2a2a3a] bg-[#16161f] p-3 md:p-5">
+                  <img src={project.cover} alt={`${project.title} project preview`} className="max-h-[32rem] w-full object-contain" />
+                </section>
+              )}
+
+              <section className="grid gap-3 rounded-2xl border border-[#2a2a3a] bg-[#16161f] p-4 sm:grid-cols-2 md:p-5">
+                {[['Category', project.category], ['Year', project.year || 'Not specified'], ['Status', project.status || 'Completed'], ['Role', project.role || 'Individual Project']].map(([label, value]) => (
+                  <div key={label} className="rounded-xl border border-[#2a2a3a] bg-[#0d0d14] p-3">
+                    <p className="text-xs uppercase tracking-wider text-slate-500">{label}</p>
+                    <p className="mt-1 text-sm font-semibold text-slate-200">{value}</p>
+                  </div>
+                ))}
+              </section>
+              <section className="rounded-2xl border border-[#2a2a3a] bg-[#16161f] p-4 md:p-5">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Technology preview</p>
+                <div className="flex flex-wrap gap-2">
+                  {project.stack?.slice(0, 8).map((tech) => <span key={tech} className="rounded-full border border-orange-500/20 bg-orange-500/10 px-3 py-1.5 text-xs font-semibold text-orange-300">{tech}</span>)}
+                </div>
+              </section>
+            </div>
+          )}
+
+          {activeTab === 'Key Features' && (
+            <div className="flex h-full flex-col p-4 md:p-6">
+              <div className="grid flex-1 content-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {visibleFeatures.map((feature, index) => {
+                  const Icon = featureIcons[(page * featurePageSize + index) % featureIcons.length];
+                  return (
+                    <article key={feature} className="rounded-2xl border border-[#2a2a3a] bg-[#16161f] p-5 transition hover:-translate-y-1 hover:border-orange-500/40">
+                      <Icon size={22} className="mb-4 text-orange-400" />
+                      <p className="text-sm leading-6 text-slate-300">{feature}</p>
+                    </article>
+                  );
+                })}
+              </div>
+              <div className="flex justify-center pt-5"><Pagination page={page} pageCount={featurePageCount} onPageChange={setPage} label="Feature page" /></div>
+            </div>
+          )}
+
+          {activeTab === 'My Contribution' && (
+            <div className="grid h-full gap-4 p-4 md:grid-cols-[minmax(18rem,.55fr)_minmax(0,1.45fr)] md:p-6">
+              <div className="max-h-full overflow-y-auto pr-1">
+                {project.contribution.map((item, index) => (
+                  <button key={item.title} type="button" onClick={() => setSelectedContribution(index)} className={`mb-3 w-full rounded-xl border p-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 ${selectedContribution === index ? 'border-orange-500/60 bg-orange-500/10' : 'border-[#2a2a3a] bg-[#16161f] hover:border-slate-600'}`}>
+                    <p className="font-semibold text-white">{item.title}</p>
+                  </button>
+                ))}
+              </div>
+              {project.contribution[selectedContribution] && (
+                <section className="rounded-2xl border border-[#2a2a3a] bg-[#16161f] p-5 md:p-8">
+                  <Crown className="mb-5 text-orange-400" size={28} />
+                  <h2 className="text-2xl font-bold text-white">{project.contribution[selectedContribution].title}</h2>
+                  <p className="mt-5 text-base leading-8 text-slate-300">{project.contribution[selectedContribution].description}</p>
+                </section>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'Technologies' && (
+            <div className="grid content-start gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3 md:p-6">
+              {groupTechnologies(project.stack).map(([group, items]) => (
+                <section key={group} className="rounded-2xl border border-[#2a2a3a] bg-[#16161f] p-5">
+                  <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-orange-400">{group}</h2>
+                  <div className="flex flex-wrap gap-2">{items.map((tech) => <span key={tech} className="rounded-lg border border-[#343445] bg-[#0d0d14] px-3 py-2 text-sm text-slate-300">{tech}</span>)}</div>
+                </section>
+              ))}
+            </div>
+          )}
+
+          {activeTab === 'Architecture' && project.id === 1 && (
+            <div className="p-4 md:p-6">
+              <p className="mb-5 max-w-3xl text-sm leading-7 text-slate-400">The project uses authenticated NestJS REST APIs and direct Firestore access depending on the module.</p>
+              <div className="grid items-stretch gap-3 lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr]">
+                {[
+                  ['Clients', 'React, Vite, React Native & Expo'],
+                  ['Services', 'NestJS REST APIs'],
+                  ['Data', 'Firebase Authentication & Cloud Firestore'],
+                  ['Integrations', 'Groq, Pinecone & PayHere'],
+                ].map(([title, text], index) => (
+                  <React.Fragment key={title}>
+                    <section className="flex min-h-36 flex-col justify-center rounded-2xl border border-[#2a2a3a] bg-[#16161f] p-5">
+                      <h2 className="font-semibold text-white">{title}</h2>
+                      <p className="mt-3 text-sm leading-6 text-slate-400">{text}</p>
+                    </section>
+                    {index < 3 && <div className="hidden items-center text-xl text-orange-500 lg:flex">→</div>}
+                  </React.Fragment>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'Challenges' && project.id === 1 && (
+            <div className="grid h-full gap-4 p-4 md:grid-cols-[minmax(18rem,.55fr)_minmax(0,1.45fr)] md:p-6">
+              <div className="max-h-full overflow-y-auto pr-1">
+                {challenges.map((challenge, index) => (
+                  <button key={challenge} type="button" onClick={() => setSelectedChallenge(index)} className={`mb-3 w-full rounded-xl border p-4 text-left text-sm leading-6 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 ${selectedChallenge === index ? 'border-orange-500/60 bg-orange-500/10 text-white' : 'border-[#2a2a3a] bg-[#16161f] text-slate-300 hover:border-slate-600'}`}>
+                    Challenge {index + 1}
+                  </button>
+                ))}
+              </div>
+              <section className="rounded-2xl border border-[#2a2a3a] bg-[#16161f] p-5 md:p-8">
+                <ShieldCheck className="mb-5 text-orange-400" size={28} />
+                <h2 className="text-xl font-bold text-white">Challenge {selectedChallenge + 1}</h2>
+                <p className="mt-5 text-base leading-8 text-slate-300">{challenges[selectedChallenge]}</p>
+              </section>
+            </div>
+          )}
+        </main>
+
+        <footer className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-t border-[#2a2a3a] bg-[#0d0d14]/95 px-3 py-3 md:px-6">
+          <button type="button" onClick={() => navigateProject(-1)} className="justify-self-start rounded-lg border border-[#2a2a3a] px-3 py-2 text-sm font-semibold text-slate-300 hover:border-orange-500/60 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">← Previous</button>
+          <p className="text-xs font-semibold text-slate-500">{projectIndex + 1} / {projects.length}</p>
+          <button type="button" onClick={() => navigateProject(1)} className="justify-self-end rounded-lg border border-[#2a2a3a] px-3 py-2 text-sm font-semibold text-slate-300 hover:border-orange-500/60 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">Next →</button>
+        </footer>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 export default function ProjectDetails({
   project,
   onClose,
   onSelectProject,
 }) {
-
   useEffect(() => {
     document.body.style.overflow = 'hidden';
 
@@ -760,785 +1089,12 @@ export default function ProjectDetails({
 
   if (!project) return null;
 
-  const Icon = project.icon;
-
-  const defaultFeatures = [
-    'Modern and responsive design',
-    'Optimized performance',
-    'Best practices implementation',
-    'User-focused experience',
-
-
-
-    
-  ];
-
-  const features =
-    project.keyFeatures || defaultFeatures;
-
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 px-4 py-6 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        className="relative w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-3xl border border-[#2a2a3a] bg-[#0a0a0f] p-6 md:p-8 shadow-2xl shadow-black/50"
-        onClick={(event) =>
-          event.stopPropagation()
-        }
-      >
-
-      {/* =====================================================
-          COVER — browser chrome + right-aligned preview image
-          Redesigned: image sits in a fixed-aspect box on the
-          right (object-contain, never cropped), with a quick
-          summary + CTA panel on the left for a more premium,
-          "case study" presentation feel.
-      ===================================================== */}
-      {project.cover && (
-        <div className="mb-8 overflow-hidden rounded-2xl border border-[#2a2a3a] bg-gradient-to-br from-[#0d0d14] via-[#0d0d14] to-[#12121b] shadow-lg shadow-black/40">
-
-          {/* Browser-style chrome bar */}
-          <div className="flex items-center gap-2 border-b border-[#2a2a3a] bg-[#111118] px-4 py-2.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-red-500/70" />
-            <span className="h-2.5 w-2.5 rounded-full bg-yellow-500/70" />
-            <span className="h-2.5 w-2.5 rounded-full bg-green-500/70" />
-            <span className="ml-3 truncate rounded-md bg-[#1c1c26] px-3 py-1 text-xs text-slate-500">
-              {project.liveDemo || project.prototype || project.title}
-            </span>
-          </div>
-
-          <div className="grid md:grid-cols-[1.05fr_1.45fr]">
-
-            {/* Left — quick-glance summary panel */}
-            <div className="flex flex-col justify-center gap-5 p-6 md:p-8 border-b md:border-b-0 md:border-r border-[#2a2a3a]">
-
-              <div className="flex items-center gap-2 text-orange-400 text-xs font-semibold uppercase tracking-wider">
-                <span className="h-1.5 w-1.5 rounded-full bg-orange-400 animate-pulse" />
-                Featured Preview
-              </div>
-
-              <h3 className="text-xl md:text-2xl font-bold text-white leading-snug">
-                {project.title}
-              </h3>
-
-              <p className="text-slate-400 text-sm leading-relaxed">
-                {project.description}
-              </p>
-
-              <div className="flex flex-wrap gap-2">
-                <span className="px-3 py-1 rounded-full bg-orange-500/10 border border-orange-500/25 text-orange-400 text-xs font-semibold">
-                  {project.category}
-                </span>
-
-                {project.status && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-xs font-semibold">
-                    <CheckCircle2 size={12} />
-                    {project.status}
-                  </span>
-                )}
-
-                {project.role && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1c1c26] border border-[#2a2a3a] text-slate-300 text-xs font-semibold">
-                    <Crown size={12} className="text-orange-400" />
-                    {project.role}
-                  </span>
-                )}
-              </div>
-
-              {(project.liveDemo || project.prototype) && (
-                <div className="flex flex-wrap gap-3 pt-1">
-                  {project.liveDemo && (
-                    <a
-                      href={project.liveDemo}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-4 py-2 bg-orange-600 hover:bg-orange-500 text-white text-sm font-semibold rounded-lg transition-all duration-300"
-                    >
-                      <ExternalLink size={15} />
-                      Live Demo
-                    </a>
-                  )}
-
-                  {project.prototype && (
-                    <a
-                      href={project.prototype}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-4 py-2 bg-[#1c1c26] border border-[#2a2a3a] hover:border-orange-500/60 text-slate-300 hover:text-white text-sm font-semibold rounded-lg transition-all duration-300"
-                    >
-                      <FaFigma size={15} />
-                      Prototype
-                    </a>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Right — full, uncropped preview image */}
-            <div className="relative flex items-center justify-center bg-[#0a0a0f] p-4 md:p-6">
-              <div className="relative w-full aspect-[4/3] md:aspect-[16/11] overflow-hidden rounded-xl border border-[#2a2a3a] bg-[#0d0d14] shadow-inner shadow-black/60">
-
-                {/* Blurred backdrop fill — decorative only */}
-                <img
-                  src={project.cover}
-                  alt=""
-                  aria-hidden="true"
-                  className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-30"
-                />
-
-                {/* Real image — object-contain, so it's never cropped */}
-                <img
-                  src={project.cover}
-                  alt={`${project.title} cover`}
-                  className="relative z-10 h-full w-full object-contain p-3 drop-shadow-2xl"
-                />
-
-                {/* Subtle inner ring for a polished, framed look */}
-                <div className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/5" />
-              </div>
-            </div>
-
-          </div>
-        </div>
-      )}
-
-        {/* Close Button */}
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full border border-[#2a2a3a] bg-[#16161f] text-slate-400 transition-all hover:border-orange-500/60 hover:text-white"
-          aria-label="Close project details"
-        >
-          <X size={18} />
-        </button>
-
-        <div className="max-w-5xl mx-auto">
-
-          {/* =================================================
-              HEADER
-          ================================================= */}
-
-          <div className="mb-12">
-
-            <div className="flex flex-col md:flex-row md:items-center gap-6 mb-6">
-
-              <div className="w-20 h-20 bg-gradient-to-br from-orange-500 to-amber-600 rounded-2xl flex items-center justify-center flex-shrink-0">
-                <Icon
-                  className="text-white"
-                  size={40}
-                />
-              </div>
-
-              <div className="flex-1">
-
-                <h1 className="text-3xl md:text-5xl font-bold text-white mb-3 pr-10">
-                  {project.title}
-                </h1>
-
-                <div className="flex items-center gap-3 flex-wrap">
-
-                  <p className="text-orange-400 font-semibold">
-                    {project.category}
-                  </p>
-
-                  {project.status && (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-full text-xs font-semibold">
-                      <CheckCircle2 size={12} />
-                      {project.status}
-                    </span>
-                  )}
-
-                  {project.role && (
-                    <span className="inline-flex items-center gap-1 px-3 py-1 bg-orange-500/10 border border-orange-500/30 text-orange-400 rounded-full text-xs font-semibold">
-                      <Crown size={12} />
-                      {project.role}
-                    </span>
-                  )}
-
-                </div>
-              </div>
-
-            </div>
-
-            {/* Stack */}
-            <div className="flex flex-wrap gap-2 mb-6">
-              {project.stack.map(
-                (tech, idx) => (
-                  <span
-                    key={idx}
-                    className="px-4 py-2 bg-[#16161f] border border-[#2a2a3a] text-orange-400 rounded-full text-sm"
-                  >
-                    {tech}
-                  </span>
-                )
-              )}
-            </div>
-
-            {/* Project Overview */}
-            <h2 className="text-2xl font-bold text-white mb-4">
-              Project Overview
-            </h2>
-            <div className="prose prose-invert max-w-none">
-              <p className="text-slate-400 leading-relaxed text-lg">
-                {project.overview}
-              </p>
-            </div>
-
-            {/* Main Links */}
-            {(project.liveDemo ||
-              project.prototype) && (
-              <div className="flex flex-wrap gap-3 mt-7">
-
-                {project.liveDemo && (
-                  <a
-                    href={project.liveDemo}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-orange-600 hover:bg-orange-500 text-white font-semibold rounded-xl transition-all duration-300"
-                  >
-                    <ExternalLink size={17} />
-                    Live Demo
-                  </a>
-                )}
-
-                {project.prototype && (
-                  <a
-                    href={project.prototype}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#16161f] border border-[#2a2a3a] hover:border-orange-500/60 text-slate-300 hover:text-white font-semibold rounded-xl transition-all duration-300"
-                  >
-                    <FaFigma size={17} />
-                    View Figma Prototype
-                  </a>
-                )}
-
-              </div>
-            )}
-
-          </div>
-
-          {/* =================================================
-              PROJECT INFORMATION + DESCRIPTION
-          ================================================= */}
-
-          <div className="grid md:grid-cols-2 gap-8 mb-12">
-
-            {/* Project Info */}
-            <div>
-
-              <h2 className="text-2xl font-bold text-white mb-6">
-                Project Information
-              </h2>
-
-              <div className="bg-[#16161f] border border-[#2a2a3a] rounded-xl p-6 space-y-6">
-
-                <div>
-                  <h3 className="text-slate-400 text-sm uppercase tracking-wider mb-2">
-                    Category
-                  </h3>
-
-                  <p className="text-white font-semibold">
-                    {project.category}
-                  </p>
-                </div>
-
-                <div className="border-t border-[#2a2a3a] pt-6">
-                  <h3 className="text-slate-400 text-sm uppercase tracking-wider mb-2">
-                    Status
-                  </h3>
-
-                  <p className="text-emerald-400 font-semibold">
-                    {project.status || 'Completed'}
-                  </p>
-                </div>
-
-                <div className="border-t border-[#2a2a3a] pt-6">
-                  <h3 className="text-slate-400 text-sm uppercase tracking-wider mb-2">
-                    Year
-                  </h3>
-
-                  <p className="text-white font-semibold">
-                    {project.year}
-                  </p>
-                </div>
-
-                {project.role && (
-                  <div className="border-t border-[#2a2a3a] pt-6">
-
-                    <h3 className="text-slate-400 text-sm uppercase tracking-wider mb-2">
-                      Project Type
-                    </h3>
-
-                    <p className="text-white font-semibold flex items-center gap-2">
-                      <Crown
-                        size={16}
-                        className="text-orange-400"
-                      />
-
-                      {project.role}
-                    </p>
-
-                  </div>
-                )}
-
-                <div className="border-t border-[#2a2a3a] pt-6">
-
-                  <h3 className="text-slate-400 text-sm uppercase tracking-wider mb-3">
-                    Technologies
-                  </h3>
-
-                  <div className="flex flex-wrap gap-2">
-
-                    {project.stack.map(
-                      (tech, idx) => (
-                        <span
-                          key={idx}
-                          className="px-3 py-1 bg-orange-600/10 border border-orange-500/20 text-orange-400 rounded text-sm"
-                        >
-                          {tech}
-                        </span>
-                      )
-                    )}
-
-                  </div>
-
-                </div>
-
-              </div>
-
-            </div>
-
-            {/* Description */}
-            <div>
-
-              <h2 className="text-2xl font-bold text-white mb-6">
-                Description
-              </h2>
-
-              <div className="bg-[#16161f] border border-[#2a2a3a] rounded-xl p-6">
-
-                <p className="text-slate-400 leading-relaxed mb-6">
-                  {project.description}
-                </p>
-
-                <div className="border-t border-[#2a2a3a] pt-6">
-
-                  <h3 className="font-semibold text-white mb-4">
-                    Key Features
-                  </h3>
-
-                  <ul className="space-y-3 text-slate-400 text-sm">
-
-                    {features.map(
-                      (feature, index) => (
-                        <li
-                          key={index}
-                          className="flex items-start gap-2"
-                        >
-                          <span className="text-orange-400 mt-0.5">
-                            •
-                          </span>
-
-                          <span>
-                            {feature}
-                          </span>
-                        </li>
-                      )
-                    )}
-
-                  </ul>
-
-                </div>
-
-              </div>
-
-            </div>
-
-          </div>
-
-          {/* =================================================
-              FULL PROJECT DETAILS
-              MEDICAREX ONLY
-          ================================================= */}
-
-          {project.fullProjectDetails &&
-            project.fullProjectDetails.length >
-              0 && (
-              <div className="mb-12">
-
-                <div className="flex items-center gap-3 mb-6">
-
-                  <div className="w-10 h-10 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400">
-                    <Code2 size={20} />
-                  </div>
-
-                  <div>
-                    <h2 className="text-2xl font-bold text-white">
-                      Complete Project Features
-                    </h2>
-
-                    <p className="text-sm text-slate-500 mt-1">
-                      Core capabilities of the
-                      MediCareX platform
-                    </p>
-                  </div>
-
-                </div>
-
-                <div className="bg-[#16161f] border border-[#2a2a3a] rounded-2xl p-6 md:p-8">
-
-                  <div className="grid md:grid-cols-2 gap-x-8 gap-y-4">
-
-                    {project.fullProjectDetails.map(
-                      (item, index) => (
-                        <div
-                          key={index}
-                          className="flex items-start gap-3"
-                        >
-
-                          <div className="mt-1 w-5 h-5 rounded-full bg-orange-500/10 text-orange-400 flex items-center justify-center flex-shrink-0">
-
-                            <CheckCircle2
-                              size={13}
-                            />
-
-                          </div>
-
-                          <p className="text-sm leading-relaxed text-slate-400">
-                            {item}
-                          </p>
-
-                        </div>
-                      )
-                    )}
-
-                  </div>
-
-                </div>
-
-              </div>
-            )}
-
-          {/* =================================================
-              MY CONTRIBUTION
-              MEDICAREX ONLY
-          ================================================= */}
-
-          {project.contribution &&
-            project.contribution.length > 0 && (
-              <div className="mb-12">
-
-                <div className="flex items-center gap-3 mb-6">
-
-                  <div className="w-10 h-10 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400">
-                    <Crown size={20} />
-                  </div>
-
-                  <div>
-
-                    <h2 className="text-2xl font-bold text-white">
-                      {project.contributionTitle ||
-                        'My Contribution'}
-                    </h2>
-
-                    <p className="text-sm text-slate-500 mt-1">
-                      Areas I personally worked on
-                      during the project
-                    </p>
-
-                  </div>
-
-                </div>
-
-                <div className="grid md:grid-cols-2 gap-4">
-
-                  {project.contribution.map(
-                    (item, index) => (
-                      <div
-                        key={index}
-                        className="bg-[#16161f] border border-[#2a2a3a] rounded-xl p-5 hover:border-orange-500/30 transition-colors"
-                      >
-
-                        <h3 className="text-white font-semibold mb-2">
-                          {item.title}
-                        </h3>
-
-                        <p className="text-slate-400 text-sm leading-relaxed">
-                          {item.description}
-                        </p>
-
-                      </div>
-                    )
-                  )}
-
-                </div>
-
-              </div>
-            )}
-
-          {/* =================================================
-              MEDICAREX TECHNICAL ARCHITECTURE
-          ================================================= */}
-
-          {project.id === 1 && (
-            <div className="mb-12">
-
-              <h2 className="text-2xl font-bold text-white mb-6">
-                Technical Architecture
-              </h2>
-
-              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-
-                <div className="bg-[#16161f] border border-[#2a2a3a] rounded-xl p-5">
-
-                  <Code2
-                    size={22}
-                    className="text-orange-400 mb-3"
-                  />
-
-                  <h3 className="font-semibold text-white mb-2">
-                    Frontend
-                  </h3>
-
-                  <p className="text-sm text-slate-400 leading-relaxed">
-                    React, Vite, Tailwind CSS,
-                    React Native, Expo and
-                    Zustand.
-                  </p>
-
-                </div>
-
-                <div className="bg-[#16161f] border border-[#2a2a3a] rounded-xl p-5">
-
-                  <Database
-                    size={22}
-                    className="text-orange-400 mb-3"
-                  />
-
-                  <h3 className="font-semibold text-white mb-2">
-                    Backend & Data
-                  </h3>
-
-                  <p className="text-sm text-slate-400 leading-relaxed">
-                    NestJS REST APIs, Firebase
-                    Authentication and Cloud
-                    Firestore. Modules may also
-                    access Firestore directly.
-                  </p>
-
-                </div>
-
-                <div className="bg-[#16161f] border border-[#2a2a3a] rounded-xl p-5">
-
-                  <BrainCircuit
-                    size={22}
-                    className="text-orange-400 mb-3"
-                  />
-
-                  <h3 className="font-semibold text-white mb-2">
-                    AI & Search
-                  </h3>
-
-                  <p className="text-sm text-slate-400 leading-relaxed">
-                    Groq-powered AI assistance,
-                    statistical forecasting and
-                    Pinecone semantic search.
-                  </p>
-
-                </div>
-
-                <div className="bg-[#16161f] border border-[#2a2a3a] rounded-xl p-5">
-
-                  <ShieldCheck
-                    size={22}
-                    className="text-orange-400 mb-3"
-                  />
-
-                  <h3 className="font-semibold text-white mb-2">
-                    Integrations
-                  </h3>
-
-                  <p className="text-sm text-slate-400 leading-relaxed">
-                    PayHere payments,
-                    notifications, PDF
-                    generation and secure
-                    authenticated workflows.
-                  </p>
-
-                </div>
-
-              </div>
-
-              <div className="mt-6 bg-[#16161f] border border-[#2a2a3a] rounded-2xl p-6 md:p-8">
-                <p className="text-slate-300 text-sm leading-relaxed mb-4">The project uses both authenticated NestJS REST APIs and direct Firestore access depending on the module.</p>
-                <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-orange-300">
-                  <span className="px-3 py-2 bg-[#0a0a0f] border border-[#2a2a3a] rounded-lg">React / React Native</span>
-                  <span className="text-orange-500">-&gt;</span>
-                  <span className="px-3 py-2 bg-[#0a0a0f] border border-[#2a2a3a] rounded-lg">NestJS REST APIs</span>
-                  <span className="text-orange-500">-&gt;</span>
-                  <span className="px-3 py-2 bg-[#0a0a0f] border border-[#2a2a3a] rounded-lg">Firebase / Firestore</span>
-                  <span className="text-orange-500">-&gt;</span>
-                  <span className="px-3 py-2 bg-[#0a0a0f] border border-[#2a2a3a] rounded-lg">Groq / Pinecone / PayHere</span>
-                </div>
-              </div>
-
-            </div>
-          )}
-
-          {project.id === 1 && (
-            <div className="mb-12">
-              <h2 className="text-2xl font-bold text-white mb-6">Technical Challenges Solved</h2>
-              <div className="grid md:grid-cols-2 gap-4">
-                {[
-                  'Maintained consistency across purchaseOrders, products, adminProducts, payments, invoices, and notifications.',
-                  'Implemented the two-stage supplier payment workflow: initial 50%, delivery unlock, final 50%, and completion.',
-                  'Synchronized supplier inventory with Admin inventory and approval workflows.',
-                  'Combined historical data, statistical rules, and Groq explanations for practical analytics.',
-                  'Secured NestJS APIs with Firebase authentication tokens and protected role workflows.',
-                  'Managed real-time Firestore workflows for notifications, pending products, and stock where applicable.',
-                  'Integrated frontend, backend, Firestore, AI APIs, payments, PDF generation, and deployment environments.',
-                ].map((challenge) => (
-                  <div key={challenge} className="flex items-start gap-3 bg-[#16161f] border border-[#2a2a3a] rounded-xl p-5">
-                    <CheckCircle2 size={17} className="text-orange-400 mt-0.5 flex-shrink-0" />
-                    <p className="text-slate-400 text-sm leading-relaxed">{challenge}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* =================================================
-              ACTION BUTTONS
-          ================================================= */}
-
-          <div className="flex flex-wrap justify-center gap-3 mb-16">
-
-            {project.liveDemo && (
-              <a
-                href={project.liveDemo}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-6 py-3 bg-orange-600 hover:bg-orange-500 text-white font-semibold rounded-xl transition-all duration-300"
-              >
-                <ExternalLink size={18} />
-                View Live Demo
-              </a>
-            )}
-
-            {project.prototype && (
-              <a
-                href={project.prototype}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-6 py-3 bg-[#16161f] border border-[#2a2a3a] hover:border-orange-500/60 text-slate-300 hover:text-white font-semibold rounded-xl transition-all duration-300"
-              >
-                <FaFigma size={18} />
-                View Figma Prototype
-              </a>
-            )}
-
-            <a
-              href={
-                project.github ||
-                'https://github.com/gayangidevindi'
-              }
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-6 py-3 bg-[#16161f] border border-[#2a2a3a] hover:border-orange-500/60 text-slate-300 hover:text-white font-semibold rounded-xl transition-all duration-300"
-            >
-              <FaGithub size={18} />
-              View GitHub
-            </a>
-
-          </div>
-
-          {/* =================================================
-              MORE PROJECTS
-          ================================================= */}
-
-          <div className="mt-16 pt-12 border-t border-[#2a2a3a]">
-
-            <h2 className="text-2xl font-bold text-white mb-8">
-              More Projects
-            </h2>
-
-            <div className="grid md:grid-cols-2 gap-6">
-
-              {projectsData
-                .filter(
-                  (p) => p.id !== project.id
-                )
-                .slice(0, 2)
-                .map((relatedProject) => {
-
-                  const RelatedIcon =
-                    relatedProject.icon;
-
-                  return (
-                    <button
-                    key={relatedProject.id}
-                    type="button"
-                    onClick={() => onSelectProject(relatedProject)}
-                    className="group bg-[#16161f] border border-[#2a2a3a] rounded-xl overflow-hidden text-left hover:border-orange-500/50 transition-all"
-                  >
-
-                    {relatedProject.cover && (
-                      <div className="relative h-40 w-full overflow-hidden bg-[#0d0d14]">
-                        <img
-                          src={relatedProject.cover}
-                          alt=""
-                          aria-hidden="true"
-                          className="absolute inset-0 h-full w-full scale-110 object-cover blur-xl opacity-40"
-                        />
-                        <img
-                          src={relatedProject.cover}
-                          alt={`${relatedProject.title} cover`}
-                          className="relative z-10 h-full w-full object-contain p-3"
-                        />
-                      </div>
-                    )}
-
-                    <div className="p-6">
-
-                      <div className="flex items-start gap-4 mb-4">
-
-                        <div className="w-12 h-12 bg-gradient-to-br from-orange-500 to-amber-600 rounded-lg flex items-center justify-center flex-shrink-0">
-
-                          <RelatedIcon
-                            className="text-white"
-                            size={20}
-                          />
-
-                        </div>
-
-                        <div>
-
-                          <h3 className="font-semibold text-white group-hover:text-orange-400 transition-colors">
-                            {relatedProject.title}
-                          </h3>
-
-                          <p className="text-slate-500 text-sm">
-                            {relatedProject.category}
-                          </p>
-
-                        </div>
-
-                      </div>
-
-                    </div>
-
-                  </button>
-                  );
-                })}
-
-            </div>
-
-          </div>
-
-        </div>
-      </div>
-    </div>
+    <ModernProjectDetails
+      project={project}
+      projects={projectsData}
+      onClose={onClose}
+      onSelectProject={onSelectProject}
+    />
   );
 }
