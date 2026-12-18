@@ -34,6 +34,7 @@ import cover9 from '../assets/p9.jpeg';
 import cover10 from '../assets/p10.png';
 import cover11 from '../assets/p11.jpeg';
 import cover12 from '../assets/p12.jpeg';
+import cover13 from '../assets/p13.jpeg';
 
 /* =========================================================
    PROJECT DATA
@@ -651,7 +652,73 @@ export const projectsData = [
       'Server-verified Stripe webhook for reliable credit top-ups',
       'Light and dark theme support',
     ],
+ 
   },
+
+/* =======================================================
+     13. CRAVEAPP — RECIPE DISCOVERY & COOKING ASSISTANT
+  ======================================================= */
+
+  {
+    id: 13,
+    cover: cover13,
+
+    title: 'CraveApp — AI-Powered Recipe & Cooking Assistant',
+
+    category: 'Mobile',
+
+    icon: Smartphone,
+
+    stack: [
+      'React Native',
+      'Expo',
+      'TypeScript',
+      'Redux Toolkit',
+      'RTK Query',
+      'React Navigation',
+      'React Hook Form',
+      'Zod',
+      'Firebase',
+      'Cloud Firestore',
+      'TheMealDB API',
+      'AsyncStorage',
+      'Expo SecureStore',
+      'Node.js',
+      'Express',
+      'Groq AI',
+      'Jest',
+    ],
+
+    status: 'Completed',
+
+    role: 'Individual Academic Project',
+
+    github: 'https://github.com/gayangidevindi/CraveApp',
+
+    description:
+      'A cross-platform recipe discovery and cooking assistant that helps users explore cuisines, save favourite meals, plan their weekly menu, manage shopping lists, and get AI-assisted cooking guidance.',
+
+    overview:
+      'CraveApp is an individual mobile application project developed using React Native, Expo and TypeScript. It integrates TheMealDB REST API for recipe discovery, search, category and cuisine filtering, and ingredient-based exploration. Users can access detailed recipes, check off ingredients, follow interactive cooking instructions, manage favourites, plan meals and prepare shopping lists. The application uses Redux Toolkit and RTK Query for centralised state and API management, local persistence and offline recipe caching, and Firebase and Cloud Firestore for account-related functionality. A Node.js and Express backend integrates Groq AI to provide a conversational cooking assistant without exposing the API key in the mobile client. The app also includes light and dark themes, editable profiles and automated unit tests.',
+
+    keyFeatures: [
+      'Email/password registration, login, form validation and session restoration',
+      'Recipe discovery and debounced search using TheMealDB REST API',
+      'Category and cuisine exploration, random meals and ingredient-based search',
+      'Recipe details with ingredients, measurements and interactive cooking instructions',
+      'Cooking mode with step navigation and cooking timers',
+      'Ingredient checklists, saved favourites and recently viewed recipes',
+      'Weekly meal planning and shopping list management',
+      'Groq AI cooking chatbot through a Node.js and Express backend',
+      'Offline recipe caching, network monitoring and persistent local storage',
+      'Editable user profiles, profile photos and persisted light/dark themes',
+      'Firebase and Cloud Firestore integration for account-related data',
+      'Responsive Android and web experience with reusable UI components',
+      'Automated unit tests for authentication, state, storage and API utilities',
+    ],
+  },
+
+  
 ];
 
 /* =========================================================
@@ -700,6 +767,10 @@ export default function ProjectDetails({
     'Optimized performance',
     'Best practices implementation',
     'User-focused experience',
+
+
+
+    
   ];
 
   const features =
